@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Conversation Transcriber</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Mono&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-main: #000000;
+            --bg-panel: rgba(20, 20, 20, 0.8);
+            --primary: #16a34a; 
+            --primary-light: #22c55e;
+            --danger: #ef4444;
+            --text-main: #ffffff;
+            --text-muted: #9ca3af;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-image: radial-gradient(circle at center, rgba(34, 197, 94, 0.05) 0%, transparent 100%);
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1.5rem 2rem;
+            background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .logo { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+        .text-primary { color: var(--primary-light); }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            border-radius: 9999px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            background: rgba(255,255,255,0.1);
+            color: var(--text-muted);
+            transition: all 0.3s ease;
+        }
+        
+        .status-badge.active {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #fca5a5;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+        .status-badge.active .dot {
+            background: var(--danger);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 10px var(--danger); }
+            50% { opacity: 0.3; box-shadow: none; }
+        }
+
+        /* Main Content */
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+            gap: 1.5rem;
+        }
+
+        .transcript-container {
+            flex: 1;
+            background: var(--bg-panel);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 1rem;
+            padding: 2rem;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            font-size: 1.25rem;
+            line-height: 1.6;
+        }
+
+        .transcript-container::-webkit-scrollbar { width: 8px; }
+        .transcript-container::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); }
+        .transcript-container::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
+
+        .placeholder {
+            color: rgba(255,255,255,0.3);
+            font-style: italic;
+            text-align: center;
+            margin-top: 20%;
+        }
+
+        .final-text { color: rgba(255,255,255,0.9); margin-bottom: 1rem; }
+        .interim-text { color: rgba(34, 197, 94, 0.8); } /* Green while speaking */
+
+        /* Controls */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            padding-bottom: 1rem;
+        }
+
+        button {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 1rem 2.5rem;
+            border-radius: 9999px;
+            border: none;
+            font-size: 1.125rem;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-start {
+            background: linear-gradient(90deg, var(--primary), var(--primary-light));
+            color: white;
+            box-shadow: 0 4px 20px rgba(34, 197, 94, 0.3);
+        }
+        .btn-start:hover { transform: scale(1.02); box-shadow: 0 4px 30px rgba(34, 197, 94, 0.5); }
+        
+        .btn-start.recording {
+            background: linear-gradient(90deg, #991b1b, #ef4444);
+            box-shadow: 0 4px 30px rgba(239, 68, 68, 0.4);
+        }
+        .btn-start.recording:hover { box-shadow: 0 4px 40px rgba(239, 68, 68, 0.6); }
+
+        .btn-clear {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .btn-clear:hover { background: rgba(255,255,255,0.15); }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">Conversation<span class="text-primary">Transcriber</span></div>
+        <div id="statusBadge" class="status-badge">
+            <div class="dot"></div>
+            <span id="statusText">Not Listening</span>
+        </div>
+    </header>
+
+    <main>
+        <div class="transcript-container" id="transcriptBox">
+            <div class="placeholder" id="placeholder">
+                Click "Start Listening" and make sure your microphone is picking up the conversation.<br>
+                (To capture both people, play the audio through speakers so your mic hears it, or use a tool like VB-Cable / Stereo Mix)
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="btnStart" class="btn-start">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" x2="12" y1="19" y2="22"></line></svg>
+                <span>Start Listening</span>
+            </button>
+            <button id="btnClear" class="btn-clear" style="display: none;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+                Clear Text
+            </button>
+        </div>
+    </main>
+
+    <script>
+        const btnStart = document.getElementById('btnStart');
+        const btnClear = document.getElementById('btnClear');
+        const transcriptBox = document.getElementById('transcriptBox');
+        const placeholder = document.getElementById('placeholder');
+        const statusBadge = document.getElementById('statusBadge');
+        const statusText = document.getElementById('statusText');
+
+        let recognition = null;
+        let isListening = false;
+        let fullTranscriptHTML = ''; // Stores completed paragraphs
+        let currentInterim = '';     // Stores currently spoken words
+
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                alert('Your browser does not support the Web Speech API. Please use Google Chrome or Microsoft Edge.');
+                return false;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isListening = true;
+                btnStart.classList.add('recording');
+                btnStart.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg><span>Stop Listening</span>';
+                
+                statusBadge.classList.add('active');
+                statusText.innerText = 'Listening Live...';
+                
+                btnClear.style.display = 'flex';
+                if (placeholder) placeholder.style.display = 'none';
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error', event.error);
+                if (event.error === 'not-allowed') {
+                    alert('Microphone access was denied. Please allow it in your browser settings.');
+                    stopListening();
+                }
+            };
+
+            recognition.onend = () => {
+                // Browsers often timeout speech recognition if there's silence. We auto-restart it if the user didn't click stop.
+                if (isListening) {
+                    try {
+                        recognition.start();
+                    } catch(e) {
+                        console.error("Auto-restart failed:", e);
+                        stopListening();
+                    }
+                } else {
+                    stopListening();
+                }
+            };
+
+            recognition.onresult = (event) => {
+                let interim = '';
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        // Append finalized speech as a new paragraph
+                        fullTranscriptHTML += `<p class="final-text">${event.results[i][0].transcript}</p>`;
+                    } else {
+                        // Keep track of words currently being spoken
+                        interim += event.results[i][0].transcript;
+                    }
+                }
+                currentInterim = interim;
+                updateDisplay();
+            };
+
+            return true;
+        }
+
+        function updateDisplay() {
+            let html = fullTranscriptHTML;
+            if (currentInterim) {
+                html += `<p class="interim-text">${currentInterim}</p>`;
+            }
+            transcriptBox.innerHTML = html;
+            // Auto scroll to bottom
+            transcriptBox.scrollTop = transcriptBox.scrollHeight;
+        }
+
+        function stopListening() {
+            isListening = false;
+            if (recognition) recognition.stop();
+            
+            btnStart.classList.remove('recording');
+            btnStart.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" x2="12" y1="19" y2="22"></line></svg><span>Start Listening</span>';
+            
+            statusBadge.classList.remove('active');
+            statusText.innerText = 'Not Listening';
+        }
+
+        btnStart.addEventListener('click', () => {
+            if (isListening) {
+                stopListening();
+            } else {
+                if (!recognition && !initSpeechRecognition()) return;
+                try {
+                    recognition.start();
+                } catch (e) {
+                    console.error("Could not start recognition:", e);
+                }
+            }
+        });
+
+        btnClear.addEventListener('click', () => {
+            fullTranscriptHTML = '';
+            currentInterim = '';
+            transcriptBox.innerHTML = '';
+        });
+
+    </script>
+</body>
+</html>
